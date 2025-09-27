@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calculator</title>
+  <style>
+    :root{--bg:#0f1724;--panel:#111827;--accent:#10b981;--btn:#1f2937;--text:#e6eef8}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial; background:linear-gradient(180deg,#071029 0%, #0b1220 100%);color:var(--text);display:flex;align-items:center;justify-content:center}
+    .calculator{width:360px;max-width:94vw;background:var(--panel);border-radius:16px;padding:18px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    .display{background:rgba(255,255,255,0.02);padding:14px;border-radius:10px;min-height:72px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end}
+    .history{font-size:13px;opacity:0.6;line-height:1.1;color:#9fb3c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+    .output{font-size:28px;font-weight:600;margin-top:6px;word-break:break-all}
+    .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+    button{appearance:none;border:0;padding:16px;border-radius:10px;font-size:18px;background:var(--btn);color:var(--text);cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,0.25);user-select:none}
+    button:active{transform:translateY(1px)}
+    .op{background:transparent;border:1px solid rgba(255,255,255,0.04)}
+    .accent{background:linear-gradient(180deg,var(--accent),#059669);color:#00110a;font-weight:700}
+    .wide{grid-column:span 2}
+    .muted{opacity:0.75}
+    .kbd-hint{font-size:12px;margin-top:10px;opacity:0.6;text-align:center}
+    @media (max-width:420px){.calculator{width:320px}}
+  </style>
+</head>
+<body>
+  <div class="calculator" role="application" aria-label="Calculator">
+    <div class="display" id="display">
+      <div class="history" id="history">&nbsp;</div>
+      <div class="output" id="output">0</div>
+    </div>
+
+    <div class="pad" role="group" aria-label="Calculator buttons">
+      <button class="op" data-action="clear" title="Clear (Esc)">C</button>
+      <button class="op" data-action="neg" title="Toggle sign (+/-)">+/-</button>
+      <button class="op" data-action="percent" title="Percent (%)">%</button>
+      <button class="op accent" data-value="/" title="Divide">÷</button>
+
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+      <button class="accent" data-value="*" title="Multiply">×</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+      <button class="accent" data-value="-" title="Minus">−</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+      <button class="accent" data-value="+" title="Plus">+</button>
+
+      <button data-value="0" class="wide">0</button>
+      <button data-value=".">.</button>
+      <button class="accent" data-action="equals" title="Equals (Enter)">=</button>
+
+      <button class="muted" data-action="back" title="Backspace (Del)">⌫</button>
+      <button class="muted" data-action="sqrt" title="Square root">√</button>
+      <button class="muted" data-action="pow" title="Square">x²</button>
+    </div>
+
+    <div class="kbd-hint">You can also use keyboard: numbers, + - * /, Enter (=), Backspace, Esc.</div>
+  </div>
+
+  <script>
+    (function(){
+      const outputEl = document.getElementById('output');
+      const historyEl = document.getElementById('history');
+      let expr = '';
+      let lastResult = null;
+
+      function updateView(){
+        historyEl.textContent = expr || '\u00A0';
+        outputEl.textContent = expr ? expr : '0';
+      }
+
+      function pressValue(v){
+        // prevent two operators in a row
+        const last = expr.slice(-1);
+        const ops = ['+','-','*','/'];
+        if(ops.includes(v)){
+          if(!expr && lastResult!=null){ expr = String(lastResult); }
+          if(ops.includes(last)){
+            expr = expr.slice(0,-1) + v; updateView(); return;
+          }
+        }
+        if(v === '.' ){
+          // avoid multiple decimals in the current number
+          const parts = expr.split(/[^0-9.]/);
+          const cur = parts[parts.length-1];
+          if(cur.includes('.')) return;
+          if(cur === '') v = '0.';
+        }
+        expr += v;
+        updateView();
+      }
+
+      function clearAll(){ expr = ''; lastResult = null; updateView(); }
+      function backspace(){ expr = expr.slice(0,-1); updateView(); }
+
+      function toJS(s){
+        return s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+      }
+
+      function safeEval(s){
+        // small safe wrapper: only digits, operators, parentheses, dot
+        const safe = /^[0-9+\-*/().%\s]+$/;
+        const js = toJS(s);
+        if(!safe.test(js)) throw new Error('Invalid characters');
+        // handle percent: convert occurrences of number% to (number/100)
+        const pct = js.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+        // use Function to evaluate (safer than eval in this context)
+        return Function('return ' + pct)();
+      }
+
+      function equals(){
+        if(!expr) return;
+        try{
+          const value = safeEval(expr);
+          lastResult = value;
+          historyEl.textContent = expr + ' =';
+          outputEl.textContent = String(value);
+          expr = String(value);
+        }catch(e){
+          outputEl.textContent = 'Error';
+          expr = '';
+        }
+      }
+
+      function percent(){
+        // apply percent to the current number (last numeric segment)
+        const parts = expr.match(/(.*?)(\d+(?:\.\d+)?)\s*$/);
+        if(!parts) return;
+        const before = parts[1] || '';
+        const num = parseFloat(parts[2]);
+        const replaced = before + (num/100);
+        expr = replaced;
+        updateView();
+      }
+
+      function negate(){
+        const parts = expr.match(/(.*?)(\d+(?:\.\d+)?)\s*$/);
+        if(!parts) return;
+        const before = parts[1] || '';
+        const num = parts[2];
+        if(before.endsWith('(') && before.slice(-2) !== '-(') {
+          expr = before + '-(' + num + ')';
+        } else {
+          expr = before + (num.startsWith('-') ? num.slice(1) : '-' + num);
+        }
+        updateView();
+      }
+
+      function sqrt(){
+        try{
+          const value = safeEval(expr||String(lastResult||0));
+          const r = Math.sqrt(Number(value));
+          historyEl.textContent = '√(' + (expr||String(lastResult||0)) + ') =';
+          outputEl.textContent = String(r);
+          expr = String(r);
+          lastResult = r;
+        }catch(e){ outputEl.textContent='Error'; expr=''; }
+      }
+
+      function pow2(){
+        try{
+          const value = safeEval(expr||String(lastResult||0));
+          const r = Number(value) * Number(value);
+          historyEl.textContent = '(' + (expr||String(lastResult||0)) + ')² =';
+          outputEl.textContent = String(r);
+          expr = String(r);
+          lastResult = r;
+        }catch(e){ outputEl.textContent='Error'; expr=''; }
+      }
+
+      document.querySelectorAll('button').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const v = btn.dataset.value;
+          const action = btn.dataset.action;
+          if(action){
+            if(action==='clear') clearAll();
+            else if(action==='equals') equals();
+            else if(action==='back') backspace();
+            else if(action==='percent') percent();
+            else if(action==='neg') negate();
+            else if(action==='sqrt') sqrt();
+            else if(action==='pow') pow2();
+          } else if(v){ pressValue(v); }
+        });
+      });
+
+      // keyboard support
+      window.addEventListener('keydown', (e)=>{
+        if(e.ctrlKey||e.metaKey) return; // ignore shortcuts
+        if(e.key >= '0' && e.key <= '9') { pressValue(e.key); e.preventDefault(); }
+        else if(['+','-','*','/','.','(',')'].includes(e.key)){ pressValue(e.key); e.preventDefault(); }
+        else if(e.key === 'Enter') { equals(); e.preventDefault(); }
+        else if(e.key === 'Backspace') { backspace(); e.preventDefault(); }
+        else if(e.key === 'Escape') { clearAll(); }
+        else if(e.key === '%') { percent(); e.preventDefault(); }
+      });
+
+      updateView();
+    })();
+  </script>
+</body>
+</html>
